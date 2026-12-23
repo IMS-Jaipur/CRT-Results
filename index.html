@@ -21,7 +21,7 @@
   .form { display:grid; grid-template-columns: 1fr 1.3fr auto; gap:10px; }
   .form input { font:inherit; padding:11px 12px; border:1px solid #B8C7DC; border-radius:8px; min-width:0; }
   button { font:inherit; font-weight:700; background:var(--or); color:#fff; border:0; border-radius:8px; padding:11px 18px; cursor:pointer; }
-  button.ghost { background:none; color:var(--navy); padding:4px 0; font-weight:600; font-size:14px; }
+  button.ghost { display:block; background:none; color:var(--navy); padding:6px 0; font-weight:600; font-size:14px; }
   .msg { color:var(--bad); font-size:14px; margin-top:8px; min-height:1em; }
   .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px,1fr)); gap:10px; margin:12px 0 4px; }
   .kpi { background:var(--tint); border-radius:10px; padding:12px; }
@@ -70,24 +70,7 @@
     <div id="me" class="hide"></div>
   </section>
 
-  <section class="card" id="class">
-    <h2>Class overview</h2>
-    <p class="sub">All students who took the exit tests, day by day. Only your first submission each day counts.</p>
-    <div class="kpis" id="kpis"></div>
-    <h3>Average exit-test score by day</h3>
-    <div id="byday"></div>
-    <div class="legend"><span><i style="background:var(--navy)"></i>Average score (%)</span><span><i style="background:var(--amber)"></i>Students who took it</span></div>
-    <h3>Topics: how the class did</h3>
-    <p class="note">Share of answers that were right, across every exit-test question on the topic. Lowest first.</p>
-    <table id="topics"></table>
-    <h3>Score spread</h3>
-    <div class="tabs" id="dtabs"></div>
-    <div id="hist"></div>
-    <h3>Top 10</h3>
-    <p class="note" id="topnote"></p>
-    <table id="top"></table>
-  </section>
-  <p class="note">Practice scores are what students marked themselves on the Practice Exercise. Questions for each topic are in your CRT Practice Booklet under the day shown.</p>
+  <p class="note">Class average is the average of all students who took that test; no other student's name or score is shown. Practice scores are what you marked yourself on the Practice Exercise. Questions for each topic are in your CRT Practice Booklet under the day shown.</p>
 </main>
 <div class="tip" id="tip"></div>
 <script>
@@ -174,78 +157,105 @@ function topicTable(days) {
   return Object.keys(agg).map(t => ({ t, p: agg[t].n ? agg[t].w / agg[t].n : 0 })).sort((a, b) => a.p - b.p);
 }
 function drawClass() {
-  const S = STATS, days = S.days;
-  $("upd").textContent = `Updated ${S.updated} · refreshes every few minutes`;
-  const tests = days.reduce((a, d) => a + d.n, 0), avg = tests ? days.reduce((a, d) => a + d.avg / d.total * d.n, 0) / tests : 0;
-  $("kpis").innerHTML = "";
-  [[S.students, "students took at least one exit test"], [days.length, "days of tests so far"], [tests, "exit tests submitted"], [Math.round(100 * avg) + "%", "average exit-test score"]]
-    .forEach(([v, l]) => $("kpis").append(el("div", { cls: "kpi" }, [el("b", { text: String(v) }), el("span", { text: l })])));
-  const nmax = Math.max(1, ...days.map(d => d.n));
-  columns($("byday"), days.map(d => d.day.replace("Day ", "D")), [
-    { name: "average", color: "#1E3A8A", values: days.map(d => Math.round(100 * d.avg / d.total)), fmt: (v, i) => `${days[i].avg} / ${days[i].total} (${v}%)`, short: v => v + "%" },
-    { name: "students", color: "#F59F00", values: days.map(d => d.n), max: nmax * 1.1, fmt: v => v + " took it", short: v => v }
-  ], { max: 100 });
-  const tt = $("topics"); tt.innerHTML = "";
-  tt.append(el("tr", {}, [el("th", { text: "Topic" }), el("th", { text: "Class accuracy" }), el("th", { cls: "n", text: "%" }), el("th", { cls: "n", text: "Booklet" })]));
-  topicTable(days).forEach(r => {
-    const bar = el("div", { cls: "bar" + (r.p < 90 ? " or" : "") }, [el("i", { style: `width:${r.p}%` })]);
-    tt.append(el("tr", { cls: "tiprow" }, [el("td", { text: r.t }), el("td", {}, [bar]), el("td", { cls: "n", text: Math.round(r.p) + "%" }), el("td", { cls: "n", text: "Day " + (HOME[r.t] || "") })]));
-  });
-  [...tt.parentNode.querySelectorAll(".ghost.more")].forEach(x => x.remove());
-  collapse(tt, 10, "topics"); if (tt.nextSibling && tt.nextSibling.classList) tt.nextSibling.classList.add("more");
-  if (!topicTable(days).length) tt.append(el("tr", {}, [el("td", { text: "Topic results will show here after the tests." })]));
-  const tabs = $("dtabs"); tabs.innerHTML = "";
-  days.forEach((d, i) => { const b = el("button", { text: d.day }); b.onclick = () => hist(i); tabs.append(b); });
-  if (days.length) hist(days.length - 1);
-  const top = $("top"); top.innerHTML = "";
-  const full = S.top.filter(x => x.total === S.maxTotal).length;
-  $("topnote").textContent = `Total of all exit-test scores (out of ${S.maxTotal}).` + (full >= 10 ? " Many students have full marks, so this shows 10 of them." : "");
-  top.append(el("tr", {}, [el("th", { text: "#" }), el("th", { text: "Name" }), el("th", { cls: "n", text: "Total" }), el("th", { cls: "n", text: "Tests" })]));
-  S.top.forEach((x, i) => top.append(el("tr", {}, [el("td", { text: i + 1 }), el("td", { text: x.name }), el("td", { cls: "n", text: `${x.total} / ${S.maxTotal}` }), el("td", { cls: "n", text: x.tests })])));
-}
-function hist(i) {
-  const d = STATS.days[i];
-  [...$("dtabs").children].forEach((b, k) => b.classList.toggle("on", k === i));
-  const box = $("hist"), max = Math.max(1, ...d.hist);
-  const labels = d.hist.map((_, k) => String(k));
-  columns(box, labels, [{ name: "students", color: "#1E3A8A", values: d.hist.map(v => v), max: max * 1.15, fmt: (v, k) => `${v} students scored ${k}`, short: v => v || "" }], { max: Math.ceil(max * 1.15) });
-  box.append(el("p", { cls: "note", text: `${d.day}: ${d.n} students · average ${d.avg} / ${d.total} · median ${d.median}` + (d.pn ? ` · Practice Exercise: ${d.pn} submitted, average ${d.pavg} / ${d.ptotal}` : "") }));
+  $("upd").textContent = `Updated ${STATS.updated} · refreshes every few minutes`;
 }
 
 /* ---------- my results ---------- */
+const SECTION = t => /DI|Chart|Caselet/.test(t) ? "Data Interpretation"
+  : /Coding|Blood|Direction|Order|Series|Venn|Arrangement|Clock|Calendar|Cubes|Syllogism|Scheduling|Sufficiency|Inequalit/.test(t) ? "Logical Reasoning" : "Quantitative Aptitude";
+const mmss = s => s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : "–";
+const median = a => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
+function kpis(box, items) {
+  const k = el("div", { cls: "kpis" });
+  items.forEach(([v, l]) => k.append(el("div", { cls: "kpi" }, [el("b", { text: String(v) }), el("span", { text: l })])));
+  box.append(k);
+}
+function barRow(label, you, cls, extra) {
+  return el("tr", { cls: "tiprow" }, [el("td", { text: label }),
+    el("td", {}, [el("div", { cls: "bar or" }, [el("i", { style: `width:${you}%` })]), el("div", { cls: "bar", style: "margin-top:4px" }, [el("i", { style: `width:${cls}%` })])]),
+    el("td", { cls: "n", text: extra })]);
+}
 function drawMe(r) {
   const box = $("me"); box.innerHTML = ""; box.classList.remove("hide");
   const byDay = {}; (STATS ? STATS.days : []).forEach(d => byDay[d.day] = d);
   const dayList = Object.keys(r.days).sort((a, b) => dnum(a) - dnum(b));
-  let sum = 0, max = 0, cnt = 0;
-  dayList.forEach(d => { const x = r.days[d]; if (x.e != null) { sum += x.e; max += x.t; cnt++; } });
-  const avgCls = dayList.filter(d => r.days[d].e != null && byDay[d]).reduce((a, d) => a + byDay[d].avg, 0);
+  const taken = dayList.filter(d => r.days[d].e != null);
+  let sum = 0, max = 0, clsSum = 0, right = 0, wrong = 0, skip = 0;
+  taken.forEach(d => {
+    const x = r.days[d]; sum += x.e; max += x.t; if (byDay[d]) clsSum += byDay[d].avg;
+    if (x.c) [...x.c].forEach(ch => ch === "1" ? right++ : ch === "0" ? wrong++ : skip++);
+    else { right += x.e; wrong += x.t - x.e; }
+  });
+  const myTime = median(taken.map(d => r.days[d].s).filter(Boolean)), clsTime = median(taken.map(d => byDay[d] && byDay[d].secs).filter(Boolean));
+  const prDays = dayList.filter(d => r.days[d].p != null);
+  const prAcc = prDays.length ? Math.round(100 * prDays.reduce((a, d) => a + r.days[d].p / r.days[d].pt, 0) / prDays.length) : 0;
+  const allDays = STATS ? STATS.days.length : dayList.length;
+
   box.append(el("h3", { text: `Hi ${r.name}` }));
-  const k = el("div", { cls: "kpis" });
-  [[`${sum} / ${max}`, "your exit-test total"], [pct(sum, max) + "%", "your accuracy"], [max ? Math.round(100 * avgCls / max) + "%" : "–", "class accuracy on the same tests"], [cnt, "exit tests taken"]]
-    .forEach(([v, l]) => k.append(el("div", { cls: "kpi" }, [el("b", { text: String(v) }), el("span", { text: l })])));
-  box.append(k);
-  // chart: you vs class by day
+  kpis(box, [[`${sum} / ${max}`, "your exit-test total"], [pct(sum, max) + "%", `your accuracy (class ${max ? Math.round(100 * clsSum / max) : 0}%)`],
+    [`${taken.length} / ${allDays}`, "exit tests taken"], [`${prDays.length} / ${allDays}`, prDays.length ? `practice exercises done · ${prAcc}% right` : "practice exercises done"]]);
+
+  // where the marks went
+  box.append(el("h3", { text: "Where your marks went" }));
+  const tot = right + wrong + skip || 1, stack = el("div", { style: "display:flex;height:22px;border-radius:6px;overflow:hidden;background:#E9EEF6" });
+  [[right, "#2F9E44", "right"], [wrong, "#E03131", "wrong"], [skip, "#ADB5BD", "not answered"]].forEach(([v, c, l]) => {
+    if (!v) return; const seg = el("div", { style: `width:${100 * v / tot}%;background:${c}` }); tipOn(seg, `${v} ${l}`); stack.append(seg);
+  });
+  box.append(stack, el("div", { cls: "legend" }, [
+    el("span", {}, [el("i", { style: "background:#2F9E44" }), `${right} right`]), el("span", {}, [el("i", { style: "background:#E03131" }), `${wrong} wrong`]),
+    el("span", {}, [el("i", { style: "background:#ADB5BD" }), `${skip} not answered`])]));
+  const tips = [];
+  if (wrong > 0 && skip === 0) tips.push("You answered every question. Each wrong answer is a mark you could get back by checking your working.");
+  if (skip > 0) tips.push(`You left ${skip} question${skip > 1 ? "s" : ""} unanswered. In placement tests without negative marking, always mark an answer.`);
+  if (myTime && clsTime) tips.push(myTime < clsTime * 0.8 ? `You finish faster than most (your usual time ${mmss(myTime)}, class ${mmss(clsTime)}).${wrong > 2 ? " Slow down a little and check before submitting." : ""}`
+    : myTime > clsTime * 1.25 ? `You take longer than most (your usual time ${mmss(myTime)}, class ${mmss(clsTime)}). Practise with a timer to build speed.`
+    : `Your speed is about the same as the class (your usual time ${mmss(myTime)}, class ${mmss(clsTime)}).`);
+  tips.forEach(t => box.append(el("p", { cls: "note", text: t })));
+
+  // you vs class chart
   const cbox = el("div"); box.append(el("h3", { text: "You vs the class, day by day" }), cbox);
   box.append(el("div", { cls: "legend" }, [el("span", {}, [el("i", { style: "background:var(--or)" }), "You"]), el("span", {}, [el("i", { style: "background:var(--navy)" }), "Class average"])]));
-  // table
+
+  // day table
   const t = el("table");
-  t.append(el("tr", {}, [el("th", { text: "Day" }), el("th", { cls: "n", text: "Exit test" }), el("th", { cls: "n", text: "Class avg" }), el("th", { cls: "n", text: "Practice" })]));
+  t.append(el("tr", {}, [el("th", { text: "Day" }), el("th", { cls: "n", text: "You" }), el("th", { cls: "n", text: "Class" }), el("th", { cls: "n", text: "Standing" }), el("th", { cls: "n", text: "Time" }), el("th", { cls: "n", text: "Practice" })]));
   dayList.forEach(d => {
     const x = r.days[d], c = byDay[d];
-    t.append(el("tr", {}, [el("td", { text: d }), el("td", { cls: "n", text: x.e != null ? `${x.e} / ${x.t}` : "not taken" }),
-      el("td", { cls: "n", text: c ? `${c.avg} / ${c.total}` : "–" }), el("td", { cls: "n", text: x.p != null ? `${x.p} / ${x.pt}` : "–" })]));
+    const stand = x.e == null ? "–" : x.e === x.t ? "Full marks" : `Top ${x.top}%`;
+    t.append(el("tr", {}, [el("td", { text: d.replace("Day ", "D") }), el("td", { cls: "n", text: x.e != null ? `${x.e}/${x.t}` : "–" }),
+      el("td", { cls: "n", text: c ? String(c.avg) : "–" }), el("td", { cls: "n", text: stand }),
+      el("td", { cls: "n", text: x.s ? mmss(x.s) : "–" }), el("td", { cls: "n", text: x.p != null ? `${x.p}/${x.pt}` : "–" })]));
   });
-  box.append(el("h3", { text: "Day by day" }), t);
-  // topics
+  box.append(el("h3", { text: "Day by day" }), t,
+    el("p", { cls: "note", text: "Standing: “Top 20%” means 20% of the class scored the same as you or higher. Time is how long you took on the exit test (minutes:seconds)." }));
+  const best = taken.slice().sort((a, b) => (r.days[b].e / r.days[b].t - byDay[b].avg / byDay[b].total) - (r.days[a].e / r.days[a].t - byDay[a].avg / byDay[a].total));
+  if (best.length > 1) box.append(el("p", { cls: "note", text: `Your strongest day against the class: ${best[0]}. Your toughest: ${best[best.length - 1]}.` }));
+
+  // topics and sections
   const agg = {};
   dayList.forEach(d => {
     const x = r.days[d]; if (!x.c) return;
     [...x.c].forEach((ch, i) => { const tp = (TOPICS[d] || [])[i]; if (!tp) return; const a = agg[tp] = agg[tp] || { r: 0, n: 0 }; a.n++; if (ch === "1") a.r++; });
   });
-  const cls = {}; topicTable(STATS ? STATS.days : []).forEach(x => cls[x.t] = x.p);
-  const rows = Object.keys(agg).map(tp => ({ tp, r: agg[tp].r, n: agg[tp].n, p: pct(agg[tp].r, agg[tp].n), c: cls[tp] }));
+  const clsTopic = {}, clsSec = {};
+  (STATS ? STATS.days : []).forEach(d => (d.q || []).forEach((p, i) => {
+    const tp = (TOPICS[d.day] || [])[i]; if (!tp || !r.days[d.day] || !r.days[d.day].c) return;
+    const a = clsTopic[tp] = clsTopic[tp] || { w: 0, n: 0 }; a.w += p; a.n++;
+    const b = clsSec[SECTION(tp)] = clsSec[SECTION(tp)] || { w: 0, n: 0 }; b.w += p; b.n++;
+  }));
+  const rows = Object.keys(agg).map(tp => ({ tp, r: agg[tp].r, n: agg[tp].n, p: pct(agg[tp].r, agg[tp].n), c: clsTopic[tp] ? clsTopic[tp].w / clsTopic[tp].n : null }));
+  const sec = {}; rows.forEach(x => { const s = sec[SECTION(x.tp)] = sec[SECTION(x.tp)] || { r: 0, n: 0 }; s.r += x.r; s.n += x.n; });
+  if (Object.keys(sec).length) {
+    const st = el("table");
+    ["Quantitative Aptitude", "Logical Reasoning", "Data Interpretation"].filter(s => sec[s]).forEach(s => {
+      const you = pct(sec[s].r, sec[s].n), c = clsSec[s] ? Math.round(clsSec[s].w / clsSec[s].n) : 0;
+      st.append(barRow(s, you, c, `${you}% · class ${c}%`));
+    });
+    box.append(el("h3", { text: "By section" }), st,
+      el("div", { cls: "legend" }, [el("span", {}, [el("i", { style: "background:var(--or)" }), "You"]), el("span", {}, [el("i", { style: "background:var(--navy)" }), "Class"])]));
+  }
   const weak = rows.filter(x => x.p < 100).sort((a, b) => a.p - b.p || (b.c || 0) - (a.c || 0)).slice(0, 5);
+  const strong = rows.filter(x => x.p === 100).sort((a, b) => b.n - a.n || (a.c || 0) - (b.c || 0)).slice(0, 6);
   box.append(el("h3", { text: "What to practise next" }));
   if (weak.length) {
     box.append(el("p", { cls: "note", text: "Topics where you lost marks, weakest first. Redo the questions for these in your Practice Booklet." }));
@@ -254,6 +264,12 @@ function drawMe(r) {
     box.append(ch);
   } else if (rows.length) {
     box.append(el("p", { text: "You got every exit-test question right. Keep going with the Practice Booklet's harder sets and the practice tests." }));
+  }
+  if (strong.length) {
+    box.append(el("h3", { text: "Your strengths" }));
+    const ch = el("div", { cls: "chips" });
+    strong.forEach(x => ch.append(el("span", { cls: "chip", style: "border-color:#B2F2BB" }, [el("b", { text: x.tp, style: "color:#2F9E44" }), ` · ${x.r}/${x.n}`])));
+    box.append(ch);
   }
   if (rows.length) {
     const tt = el("table");
